@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.expo/
+ios/
+android/
+_temp_backup/
+*.log
+.DS_Store

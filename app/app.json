@@ -1,0 +1,44 @@
+{
+  "expo": {
+    "name": "Habit Hero",
+    "slug": "habit-hero",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "scheme":[
+      "com.fraasol.habitHero",
+      "com.googleusercontent.apps.261135136675-v1oosjkc6bl222fquj8qgn6ljqhph9t6"
+    ],
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#f5f0e8"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.fraasol.habitHero"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#f5f0e8",
+        "foregroundImage": "./assets/adaptive-icon.png"
+      },
+      "package": "com.fraasol.habitHero"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "name": "Habit Hero",
+      "shortName": "HabitHero",
+      "lang": "it",
+      "themeColor": "#3d6b4f",
+      "backgroundColor": "#f5f0e8",
+      "display": "standalone",
+      "orientation": "portrait"
+    },
+    "plugins": [
+      "expo-font",
+      "expo-web-browser"
+    ]
+  }
+}
