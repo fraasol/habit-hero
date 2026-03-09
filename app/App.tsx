@@ -1,5 +1,5 @@
 // App.tsx
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Platform, Text } from 'react-native';
@@ -16,22 +16,30 @@ const Tab = createBottomTabNavigator();
 function AppNavigator() {
   const { user, loading } = useAuth();
   const navigationRef = useRef<any>(null);
+  const [pendingCode, setPendingCode] = useState<string | null>(null);
 
-  // Legge il codice amico dall'URL e naviga alla tab Social
+  // Legge il codice dall'URL subito, PRIMA del login
+  // Così anche se l'utente non è ancora loggato, il codice non va perso
   useEffect(() => {
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const code = params.get('code');
-      if (code && navigationRef.current) {
-        // Piccolo delay per aspettare che il navigator sia pronto
-        setTimeout(() => {
-          navigationRef.current?.navigate('Social', { pendingCode: code });
-          // Pulisce l'URL
-          window.history.replaceState({}, '', '/');
-        }, 500);
+      if (code) {
+        setPendingCode(code.toUpperCase());
+        window.history.replaceState({}, '', '/'); // pulisce l'URL
       }
     }
-  }, [user]); // Si riesegue quando l'utente fa login
+  }, []); // gira una sola volta all'avvio
+
+  // Quando l'utente fa login (user diventa non-null), naviga a Social col codice
+  useEffect(() => {
+    if (user && pendingCode && navigationRef.current) {
+      setTimeout(() => {
+        navigationRef.current?.navigate('Social', { pendingCode });
+        setPendingCode(null);
+      }, 500);
+    }
+  }, [user, pendingCode]);
 
   if (loading) return null;
   if (!user) return <LoginScreen />;

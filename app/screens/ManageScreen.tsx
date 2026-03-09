@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity,
-  TextInput, StyleSheet, Alert, Switch
+  TextInput, StyleSheet, Alert, Switch, Platform
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -12,11 +12,33 @@ import { db } from '../firebase';
 import { useAuth } from '../contexts/AuthContext';
 import type { Habit } from '../types';
 
-const DEFAULT_CATEGORIES = ['Sport', 'Lavoro', 'Salute', 'Studio', 'Hobby',];
+const DEFAULT_CATEGORIES = ['Sport', 'Lavoro', 'Salute', 'Studio', 'Hobby'];
 const COLORS = [
   '#3d6b4f', '#6b9e78', '#c8a96e', '#b85450',
   '#5b7fa6', '#8b6bb1', '#c4773b', 
 ];
+
+// ✅ Helper: mostra conferma su web e mobile
+function confirmAction(title: string, message: string, onConfirm: () => void) {
+  if (Platform.OS === 'web') {
+    if (window.confirm(`${title}\n${message}`)) {
+      onConfirm();
+    }
+  } else {
+    Alert.alert(title, message, [
+      { text: 'Annulla', style: 'cancel' },
+      { text: 'Elimina', style: 'destructive', onPress: onConfirm }
+    ]);
+  }
+}
+
+function infoAlert(title: string, message: string) {
+  if (Platform.OS === 'web') {
+    window.alert(`${title}\n${message}`);
+  } else {
+    Alert.alert(title, message);
+  }
+}
 
 export function ManageScreen() {
   const { user } = useAuth();
@@ -27,20 +49,16 @@ export function ManageScreen() {
   const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
   const [showNewCategory, setShowNewCategory] = useState(false);
   const [newCategory, setNewCategory] = useState('');
-  
-  // --- AGGIUNTO QUI: Lo stato per il toggle "Pubblica/Privata" ---
   const [isPublic, setIsPublic] = useState(true);
 
   useEffect(() => {
     if (!user) return;
 
-    // 1. Ascolta le Abitudini
     const qHabits = query(collection(db, 'habits'), where('userId', '==', user.uid));
     const unsubHabits = onSnapshot(qHabits, (snap) => {
       setHabits(snap.docs.map(d => ({ id: d.id, ...d.data() })) as Habit[]);
     });
 
-    // 2. Ascolta le Categorie Personalizzate dell'utente
     const userDocRef = doc(db, 'users', user.uid);
     const unsubCategories = onSnapshot(userDocRef, (docSnap) => {
       if (docSnap.exists() && docSnap.data().categories) {
@@ -50,17 +68,14 @@ export function ManageScreen() {
       }
     });
 
-    // Cleanup quando si smonta
     return () => {
       unsubHabits();
       unsubCategories();
     };
   }, [user]);
 
-  // --- FUNZIONE DI SALVATAGGIO CATEGORIE SU FIREBASE ---
   const saveCategoriesToFirebase = async (newCategories: string[]) => {
     if (!user) return;
-    // merge: true assicura di non sovrascrivere altri dati dell'utente se ne aggiungeremo in futuro
     await setDoc(doc(db, 'users', user.uid), { categories: newCategories }, { merge: true });
   };
 
@@ -72,22 +87,17 @@ export function ManageScreen() {
       color,
       userId: user.uid,
       createdAt: new Date().toISOString(),
-      // --- AGGIUNTO QUI: Salviamo la scelta su Firebase ---
       isPublic: isPublic
     });
     setName('');
-    // --- AGGIUNTO QUI: Resetta l'interruttore ---
     setIsPublic(true);
   };
 
   const handleDelete = (id: string) => {
-    Alert.alert(
+    confirmAction(
       'Elimina abitudine',
-      'Sei sicuro?',
-      [
-        { text: 'Annulla', style: 'cancel' },
-        { text: 'Elimina', style: 'destructive', onPress: () => deleteDoc(doc(db, 'habits', id)) }
-      ]
+      'Sei sicuro? Questa azione non può essere annullata.',
+      () => deleteDoc(doc(db, 'habits', id))
     );
   };
 
@@ -96,37 +106,28 @@ export function ManageScreen() {
     if (!trimmed || categories.includes(trimmed)) return;
     
     const updatedCategories = [...categories, trimmed];
-    setCategories(updatedCategories); // Aggiorna UI istantaneamente
+    setCategories(updatedCategories);
     setCategory(trimmed);
-    saveCategoriesToFirebase(updatedCategories); // Salva su Firebase
-    
+    saveCategoriesToFirebase(updatedCategories);
     setNewCategory('');
     setShowNewCategory(false);
   };
 
   const handleCategoryLongPress = (catToManage: string) => {
     if (DEFAULT_CATEGORIES.includes(catToManage)) {
-      Alert.alert('Info', 'Le categorie di base non possono essere eliminate.');
+      infoAlert('Info', 'Le categorie di base non possono essere eliminate.');
       return;
     }
 
-    Alert.alert(
+    confirmAction(
       'Elimina Categoria',
-      `Vuoi eliminare la categoria "${catToManage}"?\n(Le abitudini esistenti con questa categoria non verranno cancellate).`,
-      [
-        { text: 'Annulla', style: 'cancel' },
-        { 
-          text: 'Elimina', 
-          style: 'destructive', 
-          onPress: () => {
-            const updatedCategories = categories.filter(c => c !== catToManage);
-            setCategories(updatedCategories);
-            if (category === catToManage) setCategory(DEFAULT_CATEGORIES[0]);
-            
-            saveCategoriesToFirebase(updatedCategories); // Salva su Firebase
-          } 
-        }
-      ]
+      `Vuoi eliminare "${catToManage}"? Le abitudini esistenti non verranno cancellate.`,
+      () => {
+        const updatedCategories = categories.filter(c => c !== catToManage);
+        setCategories(updatedCategories);
+        if (category === catToManage) setCategory(DEFAULT_CATEGORIES[0]);
+        saveCategoriesToFirebase(updatedCategories);
+      }
     );
   };
 
@@ -158,6 +159,12 @@ export function ManageScreen() {
                 style={[styles.categoryChip, category === cat && styles.categoryChipActive]}
                 onPress={() => setCategory(cat)}
                 onLongPress={() => handleCategoryLongPress(cat)}
+                {...(Platform.OS === 'web' ? {
+                  onContextMenu: (e: any) => {
+                    e.preventDefault();
+                    handleCategoryLongPress(cat);
+                  }
+                } : {})}
               >
                 <Text style={[styles.categoryChipText, category === cat && styles.categoryChipTextActive]}>
                   {cat}
@@ -175,7 +182,10 @@ export function ManageScreen() {
           </View>
           
           <Text style={styles.hintText}>
-            💡 Tieni premuto su una categoria personalizzata per eliminarla.
+            {Platform.OS === 'web' 
+              ? '💡 Clicca col tasto destro su una categoria personalizzata per eliminarla.'
+              : '💡 Tieni premuto su una categoria personalizzata per eliminarla.'
+            }
           </Text>
 
           {showNewCategory && (
@@ -209,7 +219,6 @@ export function ManageScreen() {
             ))}
           </View>
 
-          {/* --- AGGIUNTO QUI: L'interruttore "Pubblica/Privata" , con tutta la riga cliccabile--- */}
           <TouchableOpacity 
             style={styles.switchContainer} 
             activeOpacity={0.7}
@@ -221,7 +230,6 @@ export function ManageScreen() {
                 {isPublic ? '🌍 Pubblica (visibile agli amici)' : '🔒 Privata (solo per te)'}
               </Text>
             </View>
-            {/* pointerEvents="none" fa sì che il tap passi attraverso lo switch e venga gestito dalla riga */}
             <View pointerEvents="none">
               <Switch
                 value={isPublic}
@@ -257,9 +265,8 @@ export function ManageScreen() {
                   <Text style={styles.habitName}>{habit.name}</Text>
                   <Text style={styles.habitCategory}>{habit.category}</Text>
                 </View>
-                {/* --- AGGIUNTO QUI: Un piccolo indicatore per far ricordare all'utente se l'abitudine è pubblica o privata --- */}
                 <Text style={{ fontSize: 16, marginRight: 10 }}>
-                   {habit.isPublic ? '🌍' : '🔒'}
+                  {habit.isPublic ? '🌍' : '🔒'}
                 </Text>
                 <TouchableOpacity style={styles.deleteBtn} onPress={() => handleDelete(habit.id)}>
                   <Text style={styles.deleteBtnText}>✕</Text>
@@ -312,8 +319,6 @@ const styles = StyleSheet.create({
   deleteBtn: { padding: 8 },
   deleteBtnText: { color: '#e2d9c8', fontSize: 14 },
   hintText: { fontSize: 11, color: '#8a7d6b', marginTop: -4, marginBottom: 6, fontStyle: 'italic' },
-  
-  // --- AGGIUNTO QUI: Gli stili per il blocco dell'interruttore ---
   switchContainer: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10, marginBottom: 15, paddingVertical: 8, borderTopWidth: 1, borderTopColor: '#e2d9c8' },
   switchHint: { fontSize: 13, color: '#8a7d6b', marginTop: 2 },
 });
