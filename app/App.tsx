@@ -1,7 +1,8 @@
 // App.tsx
+import { useEffect, useRef } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { Text } from 'react-native';
+import { Platform, Text } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { LoginScreen } from './screens/LoginScreen';
@@ -14,11 +15,29 @@ const Tab = createBottomTabNavigator();
 
 function AppNavigator() {
   const { user, loading } = useAuth();
+  const navigationRef = useRef<any>(null);
+
+  // Legge il codice amico dall'URL e naviga alla tab Social
+  useEffect(() => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const code = params.get('code');
+      if (code && navigationRef.current) {
+        // Piccolo delay per aspettare che il navigator sia pronto
+        setTimeout(() => {
+          navigationRef.current?.navigate('Social', { pendingCode: code });
+          // Pulisce l'URL
+          window.history.replaceState({}, '', '/');
+        }, 500);
+      }
+    }
+  }, [user]); // Si riesegue quando l'utente fa login
+
   if (loading) return null;
   if (!user) return <LoginScreen />;
 
   return (
-    <NavigationContainer>
+    <NavigationContainer ref={navigationRef}>
       <Tab.Navigator
         screenOptions={{
           headerShown: false,
